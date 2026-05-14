@@ -114,6 +114,8 @@ var (
 	ErrInvalidInlineBotID       = errors.New("invalid inline bot ID")
 	ErrNoPermissionInGroup      = errors.New("no permission to send that message in the group")
 	ErrRecipientNotOnWhatsApp   = errors.New("recipient is not on WhatsApp")
+	// ErrUnsupportedReplyType is returned by Client.BuildReply when the reply content has no field that accepts a ContextInfo (e.g. reactions, protocol messages).
+	ErrUnsupportedReplyType = errors.New("reply content type has no ContextInfo field")
 )
 
 type DownloadHTTPError struct {
