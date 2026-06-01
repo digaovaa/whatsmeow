@@ -209,6 +209,9 @@ func (cli *Client) IsOnWhatsApp(ctx context.Context, phones []string) ([]types.I
 				PN:  info.PhoneNumber,
 			})
 		}
+		if info.JID.Server == types.HiddenUserServer {
+			info.LID = info.JID
+		}
 		info.VerifiedName, err = parseVerifiedName(child.GetChildByTag("business"))
 		if err != nil {
 			cli.Log.Warnf("Failed to parse %s's verified name details: %v", jid, err)
