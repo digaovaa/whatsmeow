@@ -162,6 +162,11 @@ type SendRequestExtra struct {
 	AdditionalNodes *[]waBinary.Node
 
 	CheckPermissions bool
+
+	// Members of a business broadcast list (<id>@broadcast, not status@broadcast). The server does not
+	// know the list members (they live in the business_broadcast_list app state), so they must be
+	// provided here. Ignored for every other destination.
+	BroadcastListRecipients []types.JID
 }
 
 // SendMessage sends the given message.
@@ -323,7 +328,7 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
 				extraParams.addressingMode = types.AddressingModePN
 			}
 		} else {
-			groupParticipants, err = cli.getBroadcastListParticipants(ctx, to)
+			groupParticipants, err = cli.getBroadcastListParticipantsWithRecipients(ctx, to, req.BroadcastListRecipients)
 			if err != nil {
 				err = fmt.Errorf("failed to get broadcast list members: %w", err)
 				return
@@ -819,6 +824,9 @@ func (cli *Client) sendGroup(
 	}
 
 	phash := participantListHashV2(allDevices)
+	if to.IsBroadcastList() {
+		phash = broadcastListParticipantHash(allDevices, ownID)
+	}
 	node.Attrs["phash"] = phash
 	skMsg := waBinary.Node{
 		Tag:     "enc",
