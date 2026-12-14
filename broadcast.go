@@ -16,10 +16,19 @@ import (
 )
 
 func (cli *Client) getBroadcastListParticipants(ctx context.Context, jid types.JID) ([]types.JID, error) {
+	return cli.getBroadcastListParticipantsWithRecipients(ctx, jid, nil)
+}
+
+// getBroadcastListParticipantsWithRecipients returns the users a broadcast message is fanned out to.
+// The member list of a (business) broadcast list lives only in app state, so the caller supplies it
+// through SendRequestExtra.BroadcastListRecipients. Status broadcasts ignore recipients.
+func (cli *Client) getBroadcastListParticipantsWithRecipients(ctx context.Context, jid types.JID, recipients []types.JID) ([]types.JID, error) {
 	var list []types.JID
 	var err error
 	if jid == types.StatusBroadcastJID {
 		list, err = cli.getStatusBroadcastRecipients(ctx)
+	} else if len(recipients) > 0 {
+		list = dedupeBroadcastListRecipients(recipients)
 	} else {
 		return nil, ErrBroadcastListUnsupported
 	}
@@ -42,6 +51,48 @@ func (cli *Client) getBroadcastListParticipants(ctx context.Context, jid types.J
 		list = append(list, ownID)
 	}
 	return list, nil
+}
+
+// dedupeBroadcastListRecipients strips device/agent parts and removes duplicate users, keeping the input order.
+func dedupeBroadcastListRecipients(recipients []types.JID) []types.JID {
+	seen := make(map[types.JID]struct{}, len(recipients))
+	list := make([]types.JID, 0, len(recipients))
+	for _, recipient := range recipients {
+		if recipient.IsEmpty() {
+			continue
+		}
+		nonAD := recipient.ToNonAD()
+		if _, ok := seen[nonAD]; ok {
+			continue
+		}
+		seen[nonAD] = struct{}{}
+		list = append(list, nonAD)
+	}
+	return list
+}
+
+func isHostedDevice(jid types.JID) bool {
+	return jid.Server == types.HostedServer || jid.Server == types.HostedLIDServer || jid.Device == 99
+}
+
+// broadcastListParticipantHash computes the phash attribute for a broadcast list fanout:
+// every fanned-out device except hosted ones, plus the sending device itself.
+func broadcastListParticipantHash(allDevices []types.JID, sender types.JID) string {
+	targets := make([]types.JID, 0, len(allDevices)+1)
+	hasSender := false
+	for _, device := range allDevices {
+		if isHostedDevice(device) {
+			continue
+		}
+		if device == sender {
+			hasSender = true
+		}
+		targets = append(targets, device)
+	}
+	if !hasSender && !sender.IsEmpty() {
+		targets = append(targets, sender)
+	}
+	return participantListHashV2(targets)
 }
 
 func (cli *Client) getStatusBroadcastRecipients(ctx context.Context) ([]types.JID, error) {
