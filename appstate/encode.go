@@ -22,8 +22,10 @@ type MutationInfo struct {
 	Index []string
 	// Version is a static number that depends on the thing being mutated.
 	Version int32
-	// Value contains the data for the mutation.
+	// Value contains the data for the mutation. It may be nil for REMOVE operations.
 	Value *waSyncAction.SyncActionValue
+	// Operation is the mutation operation. The zero value is SET.
+	Operation waServerSync.SyncdMutation_SyncdOperation
 }
 
 // PatchInfo contains information about a patch to the app state.
@@ -272,7 +274,13 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 
 	mutations := make([]*waServerSync.SyncdMutation, 0, len(patchInfo.Mutations))
 	for _, mutationInfo := range patchInfo.Mutations {
-		mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
+		operation := mutationInfo.Operation
+		if operation == waServerSync.SyncdMutation_SET || mutationInfo.Value != nil {
+			if mutationInfo.Value == nil {
+				return nil, fmt.Errorf("mutation %v has no value", mutationInfo.Index)
+			}
+			mutationInfo.Value.Timestamp = new(patchInfo.Timestamp.UnixMilli())
+		}
 
 		indexBytes, err := json.Marshal(mutationInfo.Index)
 		if err != nil {
@@ -296,11 +304,11 @@ func (proc *Processor) EncodePatch(ctx context.Context, keyID []byte, state Hash
 			return nil, fmt.Errorf("failed to encrypt mutation: %w", err)
 		}
 
-		valueMac := generateContentMAC(waServerSync.SyncdMutation_SET, encryptedContent, keyID, keys.ValueMAC)
+		valueMac := generateContentMAC(operation, encryptedContent, keyID, keys.ValueMAC)
 		indexMac := concatAndHMAC(sha256.New, keys.Index, indexBytes)
 
 		mutations = append(mutations, &waServerSync.SyncdMutation{
-			Operation: waServerSync.SyncdMutation_SET.Enum(),
+			Operation: operation.Enum(),
 			Record: &waServerSync.SyncdRecord{
 				Index: &waServerSync.SyncdIndex{Blob: indexMac},
 				Value: &waServerSync.SyncdValue{Blob: append(encryptedContent, valueMac...)},
