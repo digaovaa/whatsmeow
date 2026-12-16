@@ -39,6 +39,19 @@ func (cli *Client) getBroadcastListParticipantsWithRecipients(ctx context.Contex
 	if ownID.IsEmpty() {
 		return nil, ErrNotLoggedIn
 	}
+	if jid != types.StatusBroadcastJID {
+		// Broadcast lists fan out only to the members (like WA Business and zapo): own devices in
+		// <participants> make the server reject the message with ack error 400.
+		ownLID := cli.getOwnLID().ToNonAD()
+		members := list[:0]
+		for _, participant := range list {
+			if participant.User == ownID.User || (!ownLID.IsEmpty() && participant.User == ownLID.User) {
+				continue
+			}
+			members = append(members, participant)
+		}
+		return members, nil
+	}
 
 	selfIndex := -1
 	for i, participant := range list {

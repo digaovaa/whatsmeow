@@ -57,7 +57,7 @@ func TestGetBroadcastListParticipantsWithRecipients(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := []types.JID{lid, pn, own.ToNonAD()}
+	want := []types.JID{lid, pn}
 	if len(got) != len(want) {
 		t.Fatalf("participants = %v, want %v", got, want)
 	}
@@ -65,6 +65,11 @@ func TestGetBroadcastListParticipantsWithRecipients(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("participants = %v, want %v", got, want)
 		}
+	}
+
+	got, err = cli.getBroadcastListParticipantsWithRecipients(context.Background(), list, []types.JID{own, pn})
+	if err != nil || len(got) != 1 || got[0] != pn {
+		t.Fatalf("own user must not be a broadcast list participant: got %v, err %v", got, err)
 	}
 
 	_, err = cli.getBroadcastListParticipantsWithRecipients(context.Background(), list, nil)
