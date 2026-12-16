@@ -39,31 +39,29 @@ func (cli *Client) getBroadcastListParticipantsWithRecipients(ctx context.Contex
 	if ownID.IsEmpty() {
 		return nil, ErrNotLoggedIn
 	}
-	if jid != types.StatusBroadcastJID {
-		// Broadcast lists fan out only to the members (like WA Business and zapo): own devices in
-		// <participants> make the server reject the message with ack error 400.
-		ownLID := cli.getOwnLID().ToNonAD()
-		members := list[:0]
-		for _, participant := range list {
-			if participant.User == ownID.User || (!ownLID.IsEmpty() && participant.User == ownLID.User) {
-				continue
-			}
-			members = append(members, participant)
-		}
-		return members, nil
-	}
+	return broadcastFanoutUsers(jid, list, ownID, cli.getOwnLID().ToNonAD()), nil
+}
 
-	selfIndex := -1
-	for i, participant := range list {
-		if participant.User == ownID.User {
-			selfIndex = i
-			break
+// broadcastFanoutUsers drops the own account from the members: broadcast lists fan out only to the
+// members (like WA Business and zapo), and status adds it back exactly once, in the namespace of the
+// recipients (like Baileys). Own devices in <participants> of a list, or twice (own LID plus own PN),
+// get ack error 400.
+func broadcastFanoutUsers(jid types.JID, list []types.JID, ownID, ownLID types.JID) []types.JID {
+	self := ownID
+	members := make([]types.JID, 0, len(list)+1)
+	for _, participant := range list {
+		if participant.User == ownID.User || (!ownLID.IsEmpty() && participant.User == ownLID.User) {
+			continue
 		}
+		if participant.Server == types.HiddenUserServer && !ownLID.IsEmpty() {
+			self = ownLID
+		}
+		members = append(members, participant)
 	}
-	if selfIndex < 0 {
-		list = append(list, ownID)
+	if jid != types.StatusBroadcastJID {
+		return members
 	}
-	return list, nil
+	return append(members, self)
 }
 
 // dedupeBroadcastListRecipients strips device/agent parts and removes duplicate users, keeping the input order.
