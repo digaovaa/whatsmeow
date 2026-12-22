@@ -703,6 +703,14 @@ type NewsletterLiveUpdate struct {
 	Messages []*types.NewsletterMessage
 }
 
+// NewChatMessageCappingUpdate is emitted when the server pushes an update of the new chat message
+// capping (xwa2_notify_new_chat_messages_capping_info_update), the same data returned by
+// Client.GetNewChatMessageCappingInfo.
+type NewChatMessageCappingUpdate struct {
+	Mex MexNotificationData `json:"-"`
+	types.NewChatMessageCappingInfo
+}
+
 type NotifyAccountReachoutTimelock struct {
 	Mex                 MexNotificationData `json:"-"`
 	EnforcementType     string              `json:"enforcement_type,omitempty"`
