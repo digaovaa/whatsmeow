@@ -1176,6 +1176,18 @@ func getButtonTypeFromMessage(msg *waE2E.Message) string {
 	}
 }
 
+func hasBizNode(nodes *[]waBinary.Node) bool {
+	if nodes == nil {
+		return false
+	}
+	for _, node := range *nodes {
+		if node.Tag == "biz" {
+			return true
+		}
+	}
+	return false
+}
+
 func getButtonAttributes(msg *waE2E.Message) waBinary.Attrs {
 	msg = events.UnwrapMessage(msg)
 	switch {
@@ -1323,7 +1335,9 @@ func (cli *Client) getMessageContent(
 		content = append(content, *extraParams.additionalNodes...)
 	}
 
-	if buttonType := getButtonTypeFromMessage(message); buttonType != "" {
+	// If the caller already sent its own <biz> node (e.g. <list type="product_list"/>), keep it
+	// as the only one: a second <biz> makes the server answer 479 (smax-invalid).
+	if buttonType := getButtonTypeFromMessage(message); buttonType != "" && !hasBizNode(extraParams.additionalNodes) {
 		content = append(content, waBinary.Node{
 			Tag: "biz",
 			Content: []waBinary.Node{{
