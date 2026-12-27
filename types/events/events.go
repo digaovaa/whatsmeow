@@ -8,8 +8,11 @@
 package events
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mau.fi/util/jsontime"
@@ -732,4 +735,26 @@ type ScheduledMessageReveal struct {
 	RevealKeyID        string              `json:"rkid"`
 	RevealKey          []byte              `json:"rk"`
 	ScheduledTimestamp jsontime.Unix       `json:"st"`
+}
+
+// UnmarshalJSON decodes rk as URL-safe base64, which is what the server sends, and accepts st as a number or a string.
+// The default []byte decoding only accepts the standard alphabet, so any key containing - or _ failed the whole
+// notification.
+func (smr *ScheduledMessageReveal) UnmarshalJSON(data []byte) error {
+	type plain ScheduledMessageReveal
+	aux := struct {
+		*plain
+		RevealKey string      `json:"rk"`
+		Timestamp json.Number `json:"st"`
+	}{plain: (*plain)(smr)}
+	err := json.Unmarshal(data, &aux)
+	if err != nil {
+		return err
+	}
+	if st, _ := aux.Timestamp.Int64(); st > 0 {
+		smr.ScheduledTimestamp = jsontime.U(time.Unix(st, 0))
+	}
+	rk := strings.TrimRight(strings.NewReplacer("+", "-", "/", "_").Replace(aux.RevealKey), "=")
+	smr.RevealKey, err = base64.RawURLEncoding.DecodeString(rk)
+	return err
 }
